@@ -10,6 +10,7 @@ import PageEditor, { type PageRef } from "../components/PageEditor";
 import Placer, { type Extra } from "../components/Placer";
 import Viewer, { canView, type Viewable } from "../components/Viewer";
 import { kindOf, TOOLS, type Tool } from "../tools";
+import { ToolIcon } from "./Home";
 
 type Phase =
   | { kind: "pick" }
@@ -106,7 +107,7 @@ function ToolView({ tool, server }: { tool: Tool; server: ToolList | null }) {
       <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
         <ArrowLeft size={16} aria-hidden /> All tools
       </Link>
-      <h1 className="mt-4 text-[28px] font-semibold leading-tight tracking-tight">{tool.name}</h1>
+      <h1 className="mt-4 flex items-center gap-3 text-[28px] font-semibold leading-tight tracking-tight"><ToolIcon tool={tool} size={40} />{tool.name}</h1>
       <p className="mt-2 text-muted">{tool.description}</p>
 
       {server && !spec ? (

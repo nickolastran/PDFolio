@@ -35,11 +35,11 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={`Switch to ${next === "dark" ? "black" : "white"} theme`}
-      className="flex h-9 items-center gap-2 rounded border border-line px-3 text-sm hover:bg-subtle"
+      aria-label={`Switch to ${next} theme`}
+      title={`Switch to ${next} theme`}
+      className="grid size-9 place-items-center rounded border border-line hover:bg-subtle"
     >
       {theme === "dark" ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}
-      {next === "dark" ? "Black" : "White"}
     </button>
   );
 }

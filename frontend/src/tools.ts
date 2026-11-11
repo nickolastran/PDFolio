@@ -133,3 +133,14 @@ const KIND_BY_EXT: Record<string, string> = {
 
 /** Best guess from the name, for the UI only. The server decides from the file's contents. */
 export const kindOf = (name: string) => KIND_BY_EXT[name.split(".").pop()?.toLowerCase() ?? ""];
+
+// Menu label and icon color per category. Tiles tint the hue, so one value works in both themes.
+export const CATEGORY_INFO: Record<Category, { label: string; hue: string; note?: string }> = {
+  Organize: { label: "Organize PDF", hue: "#e5484d" },
+  Optimize: { label: "Optimize PDF", hue: "#12a594" },
+  "Convert to PDF": { label: "Convert to PDF", hue: "#f76b15" },
+  "Convert from PDF": { label: "Convert from PDF", hue: "#3e63dd" },
+  Edit: { label: "Edit PDF", hue: "#d6409f" },
+  Security: { label: "PDF Security", hue: "#5b5bd6" },
+  Intelligence: { label: "AI Assistant", hue: "#8e4ec6", note: "Optional, sends text to Anthropic" },
+};

@@ -22,7 +22,7 @@ async function runAndDownload(page: import("@playwright/test").Page, button: str
 
 test("merge flow: upload, reorder with keyboard buttons, merge, download", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: /Merge PDF/ }).click();
+  await page.getByRole("main").getByRole("link", { name: /Merge PDF/ }).click();
   await expect(page.getByRole("heading", { name: "Merge PDF" })).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles([
@@ -60,23 +60,16 @@ test("merge flow: upload, reorder with keyboard buttons, merge, download", async
 test("theme toggle switches and persists", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Switch to black theme" }).click();
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByRole("button", { name: "Switch to white theme" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch to light theme" })).toBeVisible();
 });
 
-test("footer links open in a new tab", async ({ page }) => {
+test("footer shows the copyright", async ({ page }) => {
   await page.goto("/");
-  const footer = page.getByRole("contentinfo");
-  await expect(footer).toContainText(`© ${new Date().getFullYear()} Nickolas Tran`);
-  for (const [name, href] of [["Source on GitHub", "https://github.com/nickolastran"], ["LinkedIn", "https://www.linkedin.com/in/nickolas-tran/"], ["Website", "https://nickolastran.vercel.app/"]]) {
-    const link = footer.getByRole("link", { name });
-    await expect(link).toHaveAttribute("href", href);
-    await expect(link).toHaveAttribute("target", "_blank");
-    await expect(link).toHaveAttribute("rel", "noreferrer");
-  }
+  await expect(page.getByRole("contentinfo")).toContainText(`© ${new Date().getFullYear()} Nickolas Tran`);
 });
 
 test("no requests leave the site", async ({ page }) => {
@@ -134,9 +127,9 @@ test("split: options panel", async ({ page }) => {
 
 test("convert: impossible targets are disabled", async ({ page }) => {
   await page.goto("/convert");
-  await expect(page.getByLabel("Convert to")).toBeDisabled();
+  await expect(page.getByLabel("Convert to", { exact: true })).toBeDisabled();
   await page.locator('input[type="file"]').setInputFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Notes\n\nHello") });
-  const target = page.getByLabel("Convert to");
+  const target = page.getByLabel("Convert to", { exact: true });
   await expect(target.locator('option[value="xlsx"]')).toBeDisabled();
   await expect(target.locator('option[value="md"]')).toBeDisabled();
   await expect(target.locator('option[value="pdfa"]')).toBeEnabled();
@@ -189,4 +182,20 @@ test("protect: passwords must match", async ({ page }) => {
   await expect(page.getByText("Passwords don't match.")).toBeVisible();
   await page.getByLabel("Repeat password").fill("correct horse");
   expect(await runAndDownload(page, "Protect PDF")).toBe("doc-protect.pdf");
+});
+
+test("footer pages open", async ({ page }) => {
+  await page.goto("/");
+  for (const [name, heading] of [["Changelog", "Changelog"], ["About", "PDF tools without the clutter"], ["Privacy Policy", "Privacy Policy"], ["Terms of Service", "Terms of Service"], ["Docs", "How to use PDFolio"], ["Contact", "Get in touch"]]) {
+    await page.getByRole("contentinfo").getByRole("link", { name, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+  }
+});
+
+test("tools menu opens a tool", async ({ page }) => {
+  await page.goto("/about");
+  await page.getByRole("button", { name: "Tools" }).click();
+  await page.locator("#tools-menu").getByRole("link", { name: "Merge PDF" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Merge PDF");
+  await expect(page.locator("#tools-menu")).toBeHidden();
 });

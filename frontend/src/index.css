@@ -59,9 +59,12 @@ body {
 .lucide {
   stroke-width: 1.5;
 }
-:focus-visible {
-  outline: 2px solid var(--fg);
-  outline-offset: 2px;
+/* In the base layer so a utility like focus-visible:outline-none can turn it off. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+  }
 }
 
 @keyframes slide {
@@ -76,4 +79,11 @@ body {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* Fill the window so the footer sits at the bottom on short pages. */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
 }
