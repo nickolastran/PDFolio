@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && VITE_STATIC=1 vite build --mode pages",
+    "test:engine": "playwright test -c unit",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -13,7 +15,10 @@
     "@dnd-kit/utilities": "3.2.2",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@fontsource/ibm-plex-sans": "5.3.0",
+    "fflate": "0.8.4",
     "lucide-react": "1.64.0",
+    "marked": "18.4.4",
+    "mupdf": "1.28.6",
     "pdfjs-dist": "6.4.299",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -27,6 +32,6 @@
     "@vitejs/plugin-react": "6.1.2",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.4.5"
   }
 }
