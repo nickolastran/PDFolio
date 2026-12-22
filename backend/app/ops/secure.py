@@ -1,6 +1,8 @@
 import difflib
 import io
+import re
 from pathlib import Path
+from urllib.parse import unquote
 
 import pikepdf
 import pymupdf
@@ -53,31 +55,105 @@ def sign(inputs, opts, out: Path) -> Path:
 
 
 def redact(inputs, opts, out: Path) -> Path:
-    """True redaction: the text, images and drawings under each area are removed, then we check."""
+    """True redaction: the text, images and drawings under each area are removed, then we check.
+
+    The browser version is frontend/src/engine/redact.ts. Keep the two in step.
+    """
     doc = _open(inputs[0][0])
+    catalog = doc.pdf_catalog()
+    # Search skips text in hidden layers, so show every layer while redacting.
+    layers = doc.xref_get_key(catalog, "OCProperties")
+    doc.xref_set_key(catalog, "OCProperties", "null")
+    doc = _reopen(doc)
     areas: dict[int, list[pymupdf.Rect]] = {}
     for box in opts.areas:
         page = _page(doc, box)
         areas.setdefault(box.page, []).append(box_rect(page, box))
     terms = [t for t in (s.strip() for s in opts.terms) if t]
+    found: set[str] = set()
     for page in doc:
-        rects = areas.get(page.number, []) + [r for t in terms for r in page.search_for(t)]
-        # Notes and comments aren't page content, so redaction alone would leave them behind.
+        hits = {t: page.search_for(t) for t in terms}
+        rects = areas.get(page.number, []) + [r for rs in hits.values() for r in rs]
+        found |= {t for t, rs in hits.items() if rs}
+        # Notes, links and form fields aren't page content, so redaction alone would leave them behind.
         for annot in list(page.annots()):
-            if any(annot.rect.intersects(r) for r in rects) or _mentions(_annot_text(annot), terms):
+            text = _annot_text(annot)
+            found |= {t for t in terms if _mentions(text, [t])}
+            if any(annot.rect.intersects(r) for r in rects) or _mentions(text, terms):
                 page.delete_annot(annot)
+        for link in page.get_links():
+            text = unquote(str(link.get("uri") or link.get("file") or ""))
+            found |= {t for t in terms if _mentions(text, [t])}
+            if any(link["from"].intersects(r) for r in rects) or _mentions(text, terms):
+                page.delete_link(link)
+        for widget in list(page.widgets()):
+            text = f"{widget.field_value} {widget.field_label or ''}"
+            found |= {t for t in terms if _mentions(text, [t])}
+            if any(widget.rect.intersects(r) for r in rects) or _mentions(text, terms):
+                page.delete_widget(widget)
         for r in rects:
             page.add_redact_annot(r, fill=(0, 0, 0))
         if rects:
             page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS,
                                   graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED)
+    missing = [t for t in terms if t not in found]
+    if missing:
+        raise UserError(f"Not found in this PDF: {', '.join(f'“{t[:60]}”' for t in missing)}. Nothing was saved. If the "
+                        "page is a scan, its words are part of a picture, so draw a box over them instead.")
     # Hidden copies of the text can live in metadata, annotations, form fields and attachments.
     doc.scrub(metadata=True, xml_metadata=True, attached_files=True, embedded_files=True,
               javascript=True, thumbnails=True, reset_fields=True, hidden_text=True,
               redactions=False, remove_links=False)
+    doc.set_toc([])
+    catalog = doc.pdf_catalog()
+    for key in ("StructTreeRoot", "MarkInfo", "Outlines"):
+        doc.xref_set_key(catalog, key, "null")
+    if layers[0] != "null":
+        doc.xref_set_key(catalog, "OCProperties", layers[1])
     dest = _save(doc, out, "redacted.pdf")
+    _scrub_hidden_strings(dest, terms)
     _verify_redaction(dest, terms, areas)
     return dest
+
+
+def _reopen(doc: pymupdf.Document) -> pymupdf.Document:
+    return pymupdf.open(stream=doc.tobytes(), filetype="pdf")
+
+
+REPLACEMENT_TEXT = re.compile(rb"/(ActualText|Alt|E)\s*(\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>)", re.S)
+
+
+def _scrub_hidden_strings(path: Path, terms: list[str]) -> None:
+    """Remove text kept for screen readers, and blank any other string that mentions a term."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        def clean(obj):
+            if isinstance(obj, pikepdf.Array):
+                items = list(enumerate(obj))
+            elif isinstance(obj, (pikepdf.Dictionary, pikepdf.Stream)):
+                for key in ("/ActualText", "/Alt", "/E", "/PieceInfo"):
+                    if key in obj:
+                        del obj[key]
+                items = [(k, obj[k]) for k in obj.keys()]
+            else:
+                return
+            for key, value in items:
+                if isinstance(value, pikepdf.String):
+                    if _mentions(str(value), terms):
+                        obj[key] = pikepdf.String("")
+                elif isinstance(value, pikepdf.Object) and not value.is_indirect:
+                    clean(value)
+
+        for obj in pdf.objects:
+            clean(obj)
+        contents = [s for page in pdf.pages if "/Contents" in page
+                    for s in (page.Contents if isinstance(page.Contents, pikepdf.Array) else [page.Contents])]
+        forms = [o for o in pdf.objects if isinstance(o, pikepdf.Stream) and o.get("/Subtype") == "/Form"]
+        for stream in contents + forms:
+            before = stream.read_bytes()
+            after = REPLACEMENT_TEXT.sub(b"", before)
+            if after != before:
+                stream.write(after)
+        pdf.save(path)
 
 
 def _annot_text(annot) -> str:
@@ -85,17 +161,21 @@ def _annot_text(annot) -> str:
 
 
 def _mentions(text: str, terms: list[str]) -> bool:
-    text = text.lower()
-    return any(t.lower() in text for t in terms)
+    """Ignores case and line breaks, and joins words hyphenated across lines."""
+    forms = [" ".join(t.lower().split()) for t in (text, re.sub(r"[-\u00ad]\s*\n\s*", "", text))]
+    return any(" ".join(t.lower().split()) in f for t in terms for f in forms)
 
 
 def _verify_redaction(path: Path, terms: list[str], areas: dict[int, list[pymupdf.Rect]]) -> None:
-    """Re-open the saved file and look everywhere text can hide: pages, notes, form fields, metadata."""
+    """Re-open the saved file and look everywhere text can hide: pages, notes, form fields, metadata, layers."""
     doc = pymupdf.open(path)
+    doc.xref_set_key(doc.pdf_catalog(), "OCProperties", "null")   # look inside hidden layers too
+    doc = _reopen(doc)
     found = [p.get_text() for p in doc]
     found += [_annot_text(a) for p in doc for a in p.annots()]
     found += [str(w.field_value) for p in doc for w in p.widgets()]
-    found += [str(v) for v in (doc.metadata or {}).values()] + [doc.get_xml_metadata()]
+    found += [unquote(str(ln.get("uri", ""))) for p in doc for ln in p.get_links()]
+    found += [str(v) for v in (doc.metadata or {}).values()] + [doc.get_xml_metadata()] + [str(t[1]) for t in doc.get_toc()]
     if _mentions("\n".join(found), terms):
         raise UserError("Redaction could not be verified, so the file was not saved")
     for pno, rects in areas.items():

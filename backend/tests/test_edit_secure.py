@@ -219,9 +219,13 @@ def test_redaction_is_unrecoverable(client):
     assert doc.metadata.get("title", "") == ""
 
 
-def test_redaction_needs_something(client):
-    job = run_job(client, "redact", [("a.pdf", make_pdf("x"))], '{"terms": ["nothing here"]}')
-    assert "x" in opened(dl(client, job))[0].get_text()
+def test_redact_form_field(client):
+    doc = pymupdf.open(stream=make_pdf("Form"), filetype="pdf")
+    w = pymupdf.Widget()
+    w.field_name, w.field_type, w.rect, w.field_value = "who", pymupdf.PDF_WIDGET_TYPE_TEXT, pymupdf.Rect(72, 100, 272, 124), "Zebra"
+    doc[0].add_widget(w)
+    out = dl(client, run_job(client, "redact", [("a.pdf", doc.tobytes())], '{"terms": ["zebra"]}'))
+    assert b"zebra" not in _uncompressed(out).lower()
 
 
 # --- compare ----------------------------------------------------------------
@@ -234,3 +238,37 @@ def test_compare_report(client):
     assert "1 page looks different" in doc[0].get_text()
     assert "-Old wording" in text and "+New wording" in text
     assert doc.page_count == 1 + 2 + 1   # summary, two side-by-side pages, one text-diff page
+
+
+# --- redaction: places a copy of the text can hide ------------------------------
+
+def _uncompressed(data: bytes) -> bytes:
+    return opened(data).tobytes(expand=255, garbage=0)
+
+
+def test_redact_hidden_copies(client):
+    doc = pymupdf.open(stream=make_pdf("Visible Zebra text"), filetype="pdf")
+    page = doc[0]
+    page.insert_link({"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(72, 300, 200, 320), "uri": "mailto:Zebra@example.com"})
+    doc.set_toc([[1, "Zebra chapter", 1]])
+    tree = doc.get_new_xref()
+    doc.update_object(tree, "<</Type/StructTreeRoot/K<</S/P/ActualText(Zebra)>>>>")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{tree} 0 R")
+    xref = page.get_contents()[-1]
+    doc.update_stream(xref, doc.xref_stream(xref) + b"\n/Span <</ActualText (Zebra)>> BDC EMC\n")
+    out = dl(client, run_job(client, "redact", [("a.pdf", doc.tobytes())], '{"terms": ["zebra"]}'))
+    assert b"zebra" not in _uncompressed(out).lower()
+    assert "Visible" in opened(out)[0].get_text()
+
+
+def test_redact_hidden_layer(client):
+    doc = pymupdf.open(stream=make_pdf("Shown"), filetype="pdf")
+    doc[0].insert_text((72, 200), "Classified", oc=doc.add_ocg("Layer", on=False))
+    out = dl(client, run_job(client, "redact", [("a.pdf", doc.tobytes())], '{"terms": ["classified"]}'))
+    assert b"classified" not in _uncompressed(out).lower()
+
+
+def test_redact_says_when_a_word_is_not_found(client):
+    job = run_job(client, "redact", [("a.pdf", make_pdf("Hello"))], '{"terms": ["Hello", "Absent"]}', expect="failed")
+    error = client.get(f"/api/jobs/{job}").json()["error"]
+    assert "Not found" in error and "Absent" in error and "Hello" not in error
