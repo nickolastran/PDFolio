@@ -1,9 +1,9 @@
 import { Upload } from "lucide-react";
 import { useRef, useState } from "react";
 
-type Props = { accept: string; multiple: boolean; onFiles: (files: File[]) => void; compact?: boolean };
+type Props = { accept: string; multiple: boolean; onFiles: (files: File[]) => void; compact?: boolean; what?: string };
 
-export default function Dropzone({ accept, multiple, onFiles, compact }: Props) {
+export default function Dropzone({ accept, multiple, onFiles, compact, what = "files" }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
@@ -24,7 +24,7 @@ export default function Dropzone({ accept, multiple, onFiles, compact }: Props) 
       } ${compact ? "py-6" : "py-16"}`}
     >
       <Upload size={compact ? 20 : 28} aria-hidden className="text-muted" />
-      <p className={compact ? "text-sm" : ""}>Drop files here</p>
+      <p className={compact ? "text-sm" : ""}>{compact ? `Drop more ${what} here` : `Drop your ${what} here`}</p>
       <button
         type="button"
         onClick={() => input.current?.click()}

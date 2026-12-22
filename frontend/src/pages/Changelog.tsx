@@ -7,6 +7,30 @@ type Release = { version: string; date: string; title: string; summary: string; 
 // Newest first. Add a release at the top.
 const RELEASES: Release[] = [
   {
+    version: "v0.3.0", date: "22 December 2026", title: "See it before you save it.",
+    summary: "Live previews, clearer directions, 30 new tools, stronger redaction, and a version that runs entirely in your browser.",
+    changes: {
+      Added: [
+        "Split shows the whole PDF. Click the scissors between pages to cut, and each file gets its own color.",
+        "Live previews for merging, page numbers, watermarks, cropping and other tools that change how pages look.",
+        "PDF editor: text, pictures, signatures, highlights, drawings and comments in one place.",
+        "Page layout tools: resize, margins, pages per sheet, booklet and trim white space.",
+        "Header and footer, dates, Bates numbering, flatten, reverse, duplicate, and merging front and back scans.",
+        "PDF to PNG, WebP, text and HTML, and text or Markdown to PDF. Extract images and attachments.",
+        "Viewer with search, presentation mode, Inspect PDF, and metadata editing and removal.",
+        "Change password and restrict permissions.",
+        "A browser-only version that can be hosted on GitHub Pages.",
+      ],
+      Improved: [
+        "Every tool starts with three plain steps, and tells you what's missing when it can't start.",
+        "Redact highlights every match before you apply it, and says when a word isn't in the PDF.",
+        "Send a finished PDF straight to another tool, or go back and change something.",
+        "Drag signatures, notes and redaction boxes to move or resize them.",
+      ],
+      Fixed: ["Redact now also removes the words from bookmarks, links, screen-reader text and hidden layers."],
+    },
+  },
+  {
     version: "v0.2.0", date: "11 November 2026", title: "A new look and pages to learn more.",
     summary: "A logo, colored tool icons, a Tools menu in the header, and pages explaining how PDFolio works.",
     changes: {

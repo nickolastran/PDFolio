@@ -1,5 +1,13 @@
-export type ServerTool = { accepts: string[]; min_files: number; max_files: number };
-export type ToolList = { tools: Record<string, ServerTool>; limits: { file_mb: number; total_mb: number; files: number } };
+import { TOOLS } from "./tools";
+
+/** True for the GitHub Pages build: there is no server, so only the browser tools work. */
+export const STATIC = import.meta.env.VITE_STATIC === "1";
+export const SOURCE = "https://github.com/nickolastran/PDFolio";
+const BROWSER_MB = 200; // the engine needs several times this much memory
+
+export type ToolSpec = { min_files: number; max_files: number; browser: boolean; file_mb: number };
+type Limits = { file_mb: number; total_mb: number; files: number };
+export type ToolList = { tools: Record<string, ToolSpec>; limits: Limits };
 export type JobStatus = { status: "queued" | "running" | "done" | "failed"; error: string | null; name?: string; ext?: string };
 
 async function json<T>(r: Response): Promise<T> {
@@ -8,7 +16,20 @@ async function json<T>(r: Response): Promise<T> {
   return body as T;
 }
 
-export const getTools = () => fetch("/api/tools").then((r) => json<ToolList>(r));
+/** What works here: the server's tools, plus every browser tool the server doesn't have. */
+export async function getTools(): Promise<ToolList> {
+  type Reply = { tools: Record<string, Omit<ToolSpec, "browser" | "file_mb">>; limits: Limits };
+  const server = STATIC ? null : await fetch("/api/tools").then((r) => json<Reply>(r)).catch(() => null);
+  const limits = server?.limits ?? { file_mb: STATIC ? BROWSER_MB : 0, total_mb: STATIC ? BROWSER_MB : 0, files: 20 };
+  const tools: ToolList["tools"] = {};
+  for (const t of TOOLS) {
+    const own = server?.tools[t.id];
+    const [min_files, max_files] = t.files ?? [1, 1];
+    if (own) tools[t.id] = { ...own, browser: false, file_mb: limits.file_mb };
+    else if (t.browser) tools[t.id] = { min_files, max_files, browser: true, file_mb: BROWSER_MB };
+  }
+  return { tools, limits };
+}
 
 export function createJob(tool: string, files: File[], options: object = {}) {
   const form = new FormData();

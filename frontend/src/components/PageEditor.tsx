@@ -1,6 +1,7 @@
 import { Check, Copy, FilePlus, RotateCcw, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { loadPdf, MAX_THUMBS, type PdfPages } from "../pdf";
+import { formatRanges, parseRanges, type Range } from "../ranges";
 import type { PageMode } from "../tools";
 import { IconButton, type Picked } from "./FileList";
 import { moveItem, Sortable, useSortableItem } from "./Sortable";
@@ -13,6 +14,7 @@ const HINT: Record<PageMode, string> = {
   remove: "Select the pages to remove.",
   extract: "Select the pages to keep.",
   rotate: "Select pages to rotate, or rotate all of them.",
+  duplicate: "Select the pages to copy.",
 };
 
 let blankCount = 0;
@@ -59,8 +61,9 @@ export default function PageEditor({ files, mode, onPlan }: { files: Picked[]; m
   useEffect(() => {
     if (!loaded || error) return onPlan(null);
     const index = new Map(files.map((f, i) => [f.id, i]));
-    const keep = mode === "remove" ? items.filter((i) => !i.selected) : mode === "extract" ? items.filter((i) => i.selected) : items;
-    const nothingPicked = (mode === "remove" || mode === "extract") && !items.some((i) => i.selected);
+    const keep = mode === "remove" ? items.filter((i) => !i.selected) : mode === "extract" ? items.filter((i) => i.selected)
+      : mode === "duplicate" ? items.flatMap((i) => (i.selected ? [i, i] : [i])) : items;
+    const nothingPicked = (mode === "remove" || mode === "extract" || mode === "duplicate") && !items.some((i) => i.selected);
     onPlan(keep.length && !nothingPicked
       ? keep.map((i) => ({ file: i.blank ? 0 : index.get(i.fileId)!, page: i.page, rotate: i.rotate, blank: i.blank }))
       : null);
@@ -77,6 +80,8 @@ export default function PageEditor({ files, mode, onPlan }: { files: Picked[]; m
     setItems((cur) => [...cur.slice(0, idx + 1), copy, ...cur.slice(idx + 1)]);
   }
   const setAll = (selected: boolean) => setItems((cur) => cur.map((i) => ({ ...i, selected })));
+
+  const pick = (test: (index: number) => boolean) => setItems((cur) => cur.map((it, i) => ({ ...it, selected: test(i) })));
 
   if (error) return <p role="alert" className="rounded-md border border-fg p-6">{error}</p>;
   if (!loaded) return <p role="status" className="rounded-md border border-line p-6 text-muted">Reading pages</p>;
@@ -115,6 +120,8 @@ export default function PageEditor({ files, mode, onPlan }: { files: Picked[]; m
           <>
             <span className="font-mono text-xs text-muted" aria-live="polite">{selectedCount} of {items.length} selected</span>
             <button type="button" className="underline-offset-2 hover:underline" onClick={() => setAll(true)}>Select all</button>
+            <button type="button" className="underline-offset-2 hover:underline" onClick={() => pick((i) => i % 2 === 0)}>Odd</button>
+            <button type="button" className="underline-offset-2 hover:underline" onClick={() => pick((i) => i % 2 === 1)}>Even</button>
             <button type="button" className="underline-offset-2 hover:underline" onClick={() => setAll(false)}>Clear</button>
           </>
         )}
@@ -129,8 +136,39 @@ export default function PageEditor({ files, mode, onPlan }: { files: Picked[]; m
           </>
         )}
       </div>
+      {mode !== "organize" && <TypedPages selected={items.map((i) => i.selected)} onPick={pick} />}
       {items.length > MAX_THUMBS && <p className="mb-4 text-sm text-muted">Previews are shown for the first {MAX_THUMBS} pages.</p>}
       <Sortable grid ids={items.map((i) => i.key)} onMove={(a, b) => setItems(moveItem(items, a, b))}>{grid}</Sortable>
+    </div>
+  );
+}
+
+/** Type page numbers instead of clicking. Shows the current selection until you start typing. */
+function TypedPages({ selected, onPick }: { selected: boolean[]; onPick: (test: (index: number) => boolean) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const current = formatRanges(selected.reduce<Range[]>((r, on, i) => {
+    if (on && r.at(-1)?.[1] === i - 1) r.at(-1)![1] = i;
+    else if (on) r.push([i, i]);
+    return r;
+  }, []));
+  function type(text: string) {
+    setTyped(text);
+    try {
+      const ranges = parseRanges(text, selected.length);
+      setError(undefined);
+      onPick((i) => ranges.some(([a, b]) => i >= a && i <= b));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <div className="mb-5 text-sm">
+      <label className="flex flex-wrap items-center gap-2">Page numbers
+        <input value={typed ?? current} onChange={(e) => type(e.target.value)} onBlur={() => { if (!error) setTyped(null); }} placeholder="2-4, 9" aria-invalid={Boolean(error)}
+          className="h-9 w-56 rounded border border-line bg-bg px-2.5 font-mono text-sm focus:border-fg focus:outline-none" />
+      </label>
+      {error && typed !== null && <p role="alert" className="mt-1.5">{error}</p>}
     </div>
   );
 }

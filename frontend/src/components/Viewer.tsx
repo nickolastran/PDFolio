@@ -1,13 +1,16 @@
-import { X } from "lucide-react";
+import { ChevronDown, ChevronUp, Search, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { find } from "../engine";
+import type { Hit } from "../engine/redact";
 import { openPdf, renderPage } from "../pdf";
+import { IconButton } from "./FileList";
 
 export type Viewable = { blob: Blob; name: string };
 
 const kindOf = (name: string, type = "") =>
   type === "application/pdf" || /\.pdf$/i.test(name) ? "pdf"
-    : type.startsWith("image/") || /\.(jpe?g|png)$/i.test(name) ? "image"
+    : type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(name) ? "image"
     : /\.(md|txt)$/i.test(name) ? "text" : null;
 
 /** Whether a file with this name can be previewed. */
@@ -41,34 +44,91 @@ export default function Viewer({ file, onClose }: { file: Viewable; onClose: () 
   );
 }
 
-function PdfPages({ blob, root }: { blob: Blob; root: HTMLElement }) {
+/** The viewer tool: the same pages, on the page itself, with zoom and search. */
+export function Reader({ file }: { file: File }) {
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setScroller} className="h-[80vh] overflow-auto rounded-md border border-line bg-subtle px-4 pb-4">
+      {scroller && <PdfPages blob={file} root={scroller} tools />}
+    </div>
+  );
+}
+
+function PdfPages({ blob, root, tools }: { blob: Blob; root: HTMLElement; tools?: boolean }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [aspect, setAspect] = useState(1 / 1.414);
   const [error, setError] = useState<string>();
+  const [zoom, setZoom] = useState(100);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [at, setAt] = useState(0);
+  const list = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
-    let close = () => {};
+    let close = () => {}, live = true;
     openPdf(blob).then(async (r) => {
+      if (!live) return r.close();
       close = r.close;
       if (!r.doc) return setError(r.error);
       const vp = (await r.doc.getPage(1)).getViewport({ scale: 1 });
+      if (!live) return;
       setAspect(vp.width / vp.height);
       setDoc(r.doc);
     });
-    return () => close();
+    return () => { live = false; close(); };
   }, [blob]);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!doc) return <p role="status" className="text-muted">Loading</p>;
+  useEffect(() => {
+    const term = query.trim();
+    setHits(null);
+    if (!term) return;
+    let live = true;
+    const timer = setTimeout(() => find(blob as File, [term]).then((h) => { if (live) { setHits(h); setAt(0); } }, () => live && setHits([])), 300);
+    return () => { live = false; clearTimeout(timer); };
+  }, [blob, query]);
+  useEffect(() => {
+    const h = hits?.[at], page = h && (list.current?.children[h.page] as HTMLElement | undefined);
+    if (h && page) root.scrollTo({ top: page.offsetTop - list.current!.offsetTop + page.offsetHeight * h.y - 120 });
+  }, [hits, at, root]);
+
+  if (error) return <p role="alert" className="pt-4">{error}</p>;
+  if (!doc) return <p role="status" className="pt-4 text-muted">Loading</p>;
+  const step = (by: number) => hits?.length && setAt((at + by + hits.length) % hits.length);
   return (
-    <ol className="mx-auto max-w-3xl space-y-4">
-      {Array.from({ length: doc.numPages }, (_, i) => (
-        <li key={i}>
-          <LazyPage doc={doc} index={i} aspect={aspect} root={root} />
-          <p className="mt-1 text-center font-mono text-xs text-muted">{i + 1} / {doc.numPages}</p>
-        </li>
-      ))}
-    </ol>
+    <>
+      {tools && (
+        <div className="sticky top-0 z-10 -mx-4 mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-bg px-4 py-2 text-sm">
+          <span className="flex items-center gap-1">
+            <IconButton label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}><ZoomOut size={18} /></IconButton>
+            <span className="w-12 text-center font-mono text-xs" aria-live="polite">{zoom}%</span>
+            <IconButton label="Zoom in" disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}><ZoomIn size={18} /></IconButton>
+          </span>
+          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded border border-line px-2.5 focus-within:border-fg sm:max-w-80">
+            <Search size={16} aria-hidden className="text-muted" /><span className="sr-only">Search in this PDF</span>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && step(e.shiftKey ? -1 : 1)} placeholder="Search in this PDF" className="w-full bg-transparent outline-none focus-visible:outline-none" />
+          </label>
+          {query.trim() && (
+            <span className="flex items-center gap-1" role="status">
+              {!hits ? "Searching" : hits.length ? `${at + 1} of ${hits.length}` : "No matches"}
+              {hits && hits.length > 1 && <><IconButton label="Previous match" onClick={() => step(-1)}><ChevronUp size={16} /></IconButton><IconButton label="Next match" onClick={() => step(1)}><ChevronDown size={16} /></IconButton></>}
+            </span>
+          )}
+        </div>
+      )}
+      <ol ref={list} className="mx-auto space-y-4" style={{ width: `${zoom}%`, maxWidth: zoom > 100 ? undefined : `${(48 * zoom) / 100}rem` }}>
+        {Array.from({ length: doc.numPages }, (_, i) => (
+          <li key={i}>
+            <div className="relative">
+              <LazyPage doc={doc} index={i} aspect={aspect} root={root} />
+              {hits?.map((h, n) => h.page === i && (
+                <span key={n} aria-hidden className={`absolute mix-blend-multiply ${n === at ? "bg-orange-400" : "bg-yellow-300"}`} style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%`, width: `${h.w * 100}%`, height: `${h.h * 100}%` }} />
+              ))}
+            </div>
+            <p className="mt-1 text-center font-mono text-xs text-muted">{i + 1} / {doc.numPages}</p>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 

@@ -30,17 +30,17 @@ export async function renderPage(doc: PDFDocumentProxy, i: number, size: number)
   canvas.height = Math.ceil(viewport.height);
   await page.render({ canvas, viewport }).promise;
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r));
-  return { url: blob ? URL.createObjectURL(blob) : "", width: canvas.width, height: canvas.height };
+  return { url: blob ? URL.createObjectURL(blob) : "", width: canvas.width, height: canvas.height, points: base.width };
 }
 
-/** Calls onUpdate as thumbnails render. Pages past MAX_THUMBS get no image (just a number). */
-export async function loadPdf(file: File, onUpdate: (p: PdfPages) => void, signal: AbortSignal) {
+/** Calls onUpdate as thumbnails render. Pages past the limit get no image (just a number). */
+export async function loadPdf(file: Blob, onUpdate: (p: PdfPages) => void, signal: AbortSignal, { size = THUMB, max = MAX_THUMBS } = {}) {
   const { doc, close, error } = await openPdf(file);
   if (!doc) return onUpdate({ count: 0, thumbs: [], error });
   const thumbs: (string | null)[] = Array(doc.numPages).fill(null);
   onUpdate({ count: doc.numPages, thumbs: [...thumbs] });
-  for (let i = 0; i < Math.min(doc.numPages, MAX_THUMBS) && !signal.aborted; i++) {
-    thumbs[i] = (await renderPage(doc, i, THUMB)).url;
+  for (let i = 0; i < Math.min(doc.numPages, max) && !signal.aborted; i++) {
+    thumbs[i] = (await renderPage(doc, i, size)).url;
     onUpdate({ count: doc.numPages, thumbs: [...thumbs] });
   }
   close();

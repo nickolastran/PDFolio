@@ -23,11 +23,11 @@ function ScrollToTop() {
 function App() {
   const [server, setServer] = useState<ToolList | null>(null);
   useEffect(() => {
-    getTools().then(setServer).catch(() => setServer({ tools: {}, limits: { file_mb: 0, total_mb: 0, files: 0 } }));
+    getTools().then(setServer);
   }, []);
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <ScrollToTop />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:p-2">Skip to content</a>
       <header className="border-b border-line">

@@ -18,10 +18,13 @@ export default function OptionFields({ fields, values, onChange, reachable }: { 
         const id = `opt-${f.key}`;
         if (f.type === "checkbox") {
           return (
-            <label key={f.key} className="flex items-center gap-2 text-sm">
-              <input id={id} type="checkbox" checked={Boolean(values[f.key])} onChange={(e) => set(f.key, e.target.checked)} className="accent-current" />
-              {f.label}
-            </label>
+            <div key={f.key}>
+              <label className="flex items-start gap-2 text-sm">
+                <input id={id} type="checkbox" checked={Boolean(values[f.key])} aria-describedby={f.help && `${id}-help`} onChange={(e) => set(f.key, e.target.checked)} className="mt-0.5 accent-current" />
+                {f.label}
+              </label>
+              {f.help && <p id={`${id}-help`} className="mt-1 text-xs text-muted">{f.help}</p>}
+            </div>
           );
         }
         return (
@@ -41,8 +44,9 @@ export default function OptionFields({ fields, values, onChange, reachable }: { 
             ) : f.type === "number" ? (
               <input id={id} type="number" min={f.min} max={f.max} value={Number(values[f.key])} onChange={(e) => set(f.key, Number(e.target.value))} className={`${input} font-mono`} />
             ) : (
-              <input id={id} type={f.type} value={String(values[f.key])} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} autoComplete={f.type === "password" ? "off" : undefined} className={input} />
+              <input id={id} type={f.type} value={String(values[f.key])} placeholder={f.type === "date" ? undefined : f.placeholder} aria-describedby={f.help && `${id}-help`} onChange={(e) => set(f.key, e.target.value)} autoComplete={f.type === "password" ? "off" : undefined} className={input} />
             )}
+            {f.help && <p id={`${id}-help`} className="mt-1 text-xs text-muted">{f.help}</p>}
           </div>
         );
       })}

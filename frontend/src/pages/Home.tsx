@@ -1,7 +1,7 @@
 import { ChevronDown, Search } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import type { ToolList } from "../api";
+import { SOURCE, STATIC, type ToolList } from "../api";
 import { CATEGORIES, CATEGORY_INFO, TOOLS, type Tool } from "../tools";
 
 export function ToolIcon({ tool, size = 28 }: { tool: Tool; size?: number }) {
@@ -53,13 +53,13 @@ export function ToolGrid({ server, shortcut, menu }: { server: ToolList | null; 
           />
         </label>
         <p className="text-sm text-muted">
-          {TOOLS.length} free tools. Files are deleted within an hour.
+          {STATIC && server ? Object.keys(server.tools).length : TOOLS.length} free tools. {STATIC ? "Your files never leave your device." : "Files are deleted within an hour."}
           {menu && <> <Link to="/" className="font-medium text-fg hover:underline">See all tools</Link></>}
         </p>
       </div>
 
       {menu && (
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4 lg:grid-cols-7">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
           {CATEGORIES.map((cat) => {
             const tools = TOOLS.filter((t) => t.category === cat && match(t));
             if (!tools.length) return null;
@@ -109,7 +109,7 @@ export function ToolGrid({ server, shortcut, menu }: { server: ToolList | null; 
                       <ToolIcon tool={t} size={32} />
                       <span>
                         <span className="block font-medium">{t.name}</span>
-                        <span className="block text-sm text-muted">{ready ? t.description : t.ai ? "Off on this server" : "Not available yet"}</span>
+                        <span className="block text-sm text-muted">{ready ? t.description : STATIC ? "Self-hosted version only" : t.ai ? "Off on this server" : "Not available yet"}</span>
                       </span>
                     </Link>
                   </li>
@@ -148,8 +148,8 @@ export default function Home({ server }: { server: ToolList | null }) {
       <div className="mb-10 max-w-3xl">
         <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Every PDF tool, none of the clutter</h1>
         <p className="mt-4 text-lg text-muted">
-          Merge, split, compress, convert, edit, sign and protect PDFs. No account, no ads. Files are processed
-          in an isolated sandbox and deleted automatically within an hour.
+          Merge, split, compress, convert, edit, sign and protect PDFs. No account, no ads.{" "}
+          {STATIC ? "Everything runs in your browser, so your files are never uploaded." : "Files are processed in your browser or in an isolated sandbox, and deleted automatically within an hour."}
         </p>
       </div>
 
@@ -168,15 +168,26 @@ export default function Home({ server }: { server: ToolList | null }) {
             <p>To PDF: {toolLinks(["jpg-to-pdf", "word-to-pdf", "pptx-to-pdf", "xlsx-to-pdf", "html-to-pdf", "convert"])}.</p>
             <p>From PDF: {toolLinks(["pdf-to-jpg", "pdf-to-word", "pdf-to-pptx", "pdf-to-xlsx", "pdf-to-pdfa", "pdf-to-md"])}.</p>
           </Fold>
-          <Fold title="How PDFolio works">
-            <p>You pick a tool and add your files. The server runs the job in a locked-down sandbox with no network
-              access that can only see that one job's files. Your uploads are deleted as soon as the job ends, and the
-              result is deleted after you download it (if you choose) or after one hour.</p>
-          </Fold>
-          <Fold title="Why the sandbox matters">
-            <p>PDFs and Office files are complex formats. If a file is built to attack a parser, the sandbox keeps it
-              away from other people's files, the network and the rest of the server. See the <Link to="/privacy" className="text-fg underline underline-offset-2">Privacy Policy</Link> for details.</p>
-          </Fold>
+          {STATIC ? (
+            <Fold title="How PDFolio works">
+              <p>You pick a tool and add your files. Your own browser does the work with a PDF engine (MuPDF) that this site
+                downloads once. Nothing is uploaded, and closing the tab clears everything.</p>
+              <p>A few tools, such as Word to PDF and OCR, need programs that can't run in a browser. They're in
+                the <a href={SOURCE} target="_blank" rel="noreferrer" className="text-fg underline underline-offset-2">self-hosted version</a>.</p>
+            </Fold>
+          ) : (
+            <>
+              <Fold title="How PDFolio works">
+                <p>You pick a tool and add your files. Many tools run right in your browser, and each tool's page says so. For the rest, the server runs the
+                  job in a locked-down sandbox with no network access that can only see that one job's files. Your uploads are deleted as soon as the job ends, and the
+                  result is deleted after you download it (if you choose) or after one hour.</p>
+              </Fold>
+              <Fold title="Why the sandbox matters">
+                <p>PDFs and Office files are complex formats. If a file is built to attack a parser, the sandbox keeps it
+                  away from other people's files, the network and the rest of the server. See the <Link to="/privacy" className="text-fg underline underline-offset-2">Privacy Policy</Link> for details.</p>
+              </Fold>
+            </>
+          )}
           <Fold title="Every PDF tool, by task">
             {CATEGORIES.map((c) => (
               <p key={c}><span className="font-medium text-fg">{CATEGORY_INFO[c].label}:</span> {toolLinks(TOOLS.filter((t) => t.category === c).map((t) => t.id))}.</p>
@@ -188,18 +199,18 @@ export default function Home({ server }: { server: ToolList | null }) {
         <div className="border-t border-line">
           <Fold title="Is PDFolio really free?"><p>Yes. There are no accounts, no paid plans and no ads.</p></Fold>
           <Fold title="Are my files uploaded to a server?">
-            <p>Yes, files are sent to the PDFolio server to be processed, then deleted automatically within an hour.
-              Previews are drawn in your browser, so viewing a file never sends it anywhere.</p>
+            <p>{STATIC ? "No. Everything happens in your browser. You can disconnect from the internet after the first tool loads and keep working."
+              : "Some are. Tools that run in your browser never send your files anywhere, and say so on their page. The others send files to the PDFolio server, which deletes them automatically within an hour. Previews are always drawn in your browser."}</p>
           </Fold>
           <Fold title="Do I need to install anything or create an account?"><p>No. Open a tool and add your files.</p></Fold>
           <Fold title="Does it work on phones and tablets?"><p>Yes, in any modern mobile browser.</p></Fold>
           <Fold title="Is there a file size limit?">
-            <p>{mb ? `Each file can be up to ${mb} MB, and up to ${server.limits.total_mb} MB per job.` : "Yes, the server sets a per-file and per-job limit."} Very long documents may also hit a page limit.</p>
+            <p>{mb ? `Each file can be up to ${mb} MB, and up to ${server.limits.total_mb} MB per job.` : "Yes, there is a per-file and per-job limit."} Very long documents may also hit a page limit.</p>
           </Fold>
-          <Fold title="Do the AI tools upload my PDF?">
+          {!STATIC && <Fold title="Do the AI tools upload my PDF?">
             <p>Summarize, Translate and Markdown with AI send the PDF's text (not the file) to Anthropic, and only after
               you tick the box agreeing to it. They're off unless the server owner turns them on.</p>
-          </Fold>
+          </Fold>}
         </div>
       </section>
     </>
