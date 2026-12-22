@@ -1,9 +1,22 @@
 # PDFolio
 
-Self-hosted PDF and document tools: merge, split, convert, edit, protect. Files are processed in a
-sandbox and deleted after an hour. No accounts, no analytics, no third-party requests.
+65 PDF and document tools: merge, split, convert, edit, redact, protect. No accounts, no analytics,
+no third-party requests. There are two ways to run it:
 
-## Setup (Ubuntu 24.04 / WSL2)
+| | Tools | Where files go |
+|---|---|---|
+| **GitHub Pages** | 53, everything that can run in a browser | Nowhere. They never leave the device. |
+| **Self-hosted** | All 65, adding OCR, Office conversions, PDF/A and optional AI | A sandbox on your server, deleted after an hour. Newer tools run in the browser here too. |
+
+## Put it on GitHub Pages
+
+1. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**.
+2. Push to `main`, or run the **pages** workflow by hand from the **Actions** tab.
+
+The site appears at `https://<your name>.github.io/<repository>/`. To build it yourself, run
+`BASE_PATH=/PDFolio/ npm --prefix frontend run build:pages` and upload `frontend/dist-pages`.
+
+## Self-hosted setup (Ubuntu 24.04 / WSL2)
 
 ```sh
 npm run setup   # once: apt packages (needs sudo), Python venv, npm packages, test browser
@@ -14,7 +27,7 @@ Other commands:
 
 ```sh
 npm start       # production-style: builds the frontend, serves everything at http://localhost:8000
-npm test        # backend tests (pytest) + end-to-end tests (Playwright)
+npm test        # backend tests (pytest) + engine tests + end-to-end tests of both sites (Playwright)
 npm run audit   # pip-audit + npm audit
 ```
 
@@ -25,16 +38,21 @@ defaults: file sizes and counts, page limits, job timeouts and memory, rate limi
 
 ## Tools
 
+\* needs the self-hosted version.
+
 | Category | Tools |
 |---|---|
-| Organize | Merge, Split, Remove pages, Extract pages, Organize (reorder, rotate, duplicate, blank pages), Rotate, Scan to PDF |
-| Optimize | Compress, Repair, OCR |
-| Convert | Any of DOCX, ODT, RTF, TXT, Markdown, HTML (or a zipped site), EPUB, PDF, JPG, PNG, PPTX, XLSX to any reachable format; PDF to JPG/Word/PowerPoint/Excel/PDF-A/Markdown |
-| Edit | Page numbers, Watermark (text or image), Crop, Annotate, Fill form |
-| Security | Protect (AES-256), Unlock (with the password you know), Sign, Redact (verified), Compare |
-| Intelligence | Summarize, Translate, Markdown with AI (optional, see below) |
+| Organize | Merge, Split (with a visual preview), Remove, Extract, Organize, Reverse, Duplicate, Rotate, Merge front and back scans, Scan to PDF |
+| Edit | PDF editor (text, pictures, signatures, highlights, drawing, comments), Page numbers, Header and footer, Add date, Bates numbering, Watermark, Remove watermark, Annotate, Fill form, Flatten |
+| Page layout | Crop, Trim white space, Resize, Add margins, Pages per sheet, Booklet |
+| Convert to PDF | Images, Text, Markdown, HTML, Word\*, PowerPoint\*, Excel\*, and any-to-any documents\* |
+| Convert from PDF | JPG, PNG, WebP, Text, Markdown, HTML, Screenshot, Extract images, Extract attachments, Word\*, PowerPoint\*, Excel\*, PDF/A\* |
+| Optimize | Compress, Repair, OCR\* |
+| Security | Protect (AES-256), Unlock, Change password, Restrict permissions, Sign, Redact (verified), Remove metadata, Compare |
+| View and inspect | Viewer with search, Presentation mode, Inspect (sizes, words, fonts, colors, attachments), Edit metadata |
+| Intelligence | Summarize\*, Translate\*, Markdown with AI\* (optional, see below) |
 
-Every tool page shows your files with a first-page thumbnail and a full preview, and when a job
+Tools that change how pages look show a live preview while you set the options, and when a job
 finishes you can preview the result and rename it before downloading. Previews are rendered in your
 browser with pdf.js, so they never leave your computer.
 
@@ -52,7 +70,17 @@ browser ─► FastAPI (backend/app/main.py)
 
 - `backend/app/tools.py` lists every tool and its options.
 - `backend/app/ops/` holds the code for each tool.
-- `frontend/src/tools.ts` holds the matching names and icons for the UI.
+- `frontend/src/tools.ts` holds the matching names, directions and icons for the UI.
+- `frontend/src/engine/` holds the browser tools. They use [MuPDF](https://mupdf.com) compiled to
+  WebAssembly, in a Web Worker. A tool runs here when the server doesn't have it.
+
+### Redaction
+
+Redact deletes the text, pixels and drawings under each mark, plus the other places a PDF keeps
+copies: comments, form values, bookmarks, links, metadata, screen-reader text, attachments and hidden
+layers. It then reopens the saved file and checks. If a word is still there, or was never found, you
+get an error instead of a file. Words in a scan are part of a picture, so draw boxes over those.
+The two versions (`backend/app/ops/secure.py`, `frontend/src/engine/redact.ts`) have matching tests.
 
 ## Optional AI tools
 
@@ -82,7 +110,7 @@ Then start the app with `ALLOWED_ORIGINS=https://your-domain.com` and run uvicor
 `--proxy-headers --forwarded-allow-ips 127.0.0.1` so rate limiting sees real client IPs.
 HSTS is sent automatically once requests arrive over HTTPS.
 
-**License note:** PyMuPDF is AGPL-licensed. If you run this as a public service, the AGPL
+**License note:** PyMuPDF and MuPDF are AGPL-licensed. If you run this as a public service or publish the GitHub Pages site, the AGPL
 requires you to offer the source code of your version to its users.
 
 ## Author
